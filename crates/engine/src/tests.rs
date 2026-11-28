@@ -2272,6 +2272,21 @@ fn part_of_a_legacy_array_cant_be_changed() {
 }
 
 #[test]
+fn part_of_a_legacy_array_over_a_merged_area_cant_be_changed() {
+    // #3397, found by the command-sequence fuzzer: a value typed into a merged area holding an
+    // array formula showed in the workbook but was lost on XLSX save.
+    let mut s = s();
+    s.execute("selection.set", json!({"range": "J9:M14"})).unwrap();
+    s.execute("home.mergeCells", json!({})).unwrap();
+    s.execute("cell.set", json!({"array": true, "cell": "K11", "input": "=E18&\"-\"&G14"})).unwrap();
+    let e = s.execute("cell.set", json!({"cell": "L9", "input": "-5.89", "sheet": 0})).unwrap_err();
+    assert!(e.to_string().contains("part of an array"), "{e}");
+    assert_ne!(v(&s, "L9"), Value::Number(-5.89));
+    reopen(&mut s);
+    assert_ne!(v(&s, "L9"), Value::Number(-5.89));
+}
+
+#[test]
 fn create_names_from_selection() {
     let names = |s: &Session| -> Vec<(String, String)> {
         let mut v: Vec<_> = s.doc().unwrap().wb.names.iter().map(|n| (n.name.clone(), n.formula.clone())).collect();
