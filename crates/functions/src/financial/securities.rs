@@ -149,13 +149,21 @@ pub(super) fn tbillyield(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 
 pub(super) fn tbilleq(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let (dsm, d) = tbill_args(a, c.date_system())?;
-    // A discount that leaves no positive price has no equivalent yield, on either branch.
+    if dsm <= 182.0 {
+        let denom = 360.0 - d * dsm;
+        // At the exact zero-price boundary (`discount * DSM == 360`) Excel returns 0, not #NUM! (#4079).
+        if denom == 0.0 {
+            return num_val(0.0);
+        }
+        // A discount that leaves a negative price has no equivalent yield (#4080).
+        if denom < 0.0 {
+            return Err(CellError::Num);
+        }
+        return num_val(365.0 * d / denom);
+    }
     let price = 100.0 * (1.0 - d * dsm / 360.0);
     if price <= 0.0 {
         return Err(CellError::Num);
-    }
-    if dsm <= 182.0 {
-        return num_val(365.0 * d / (360.0 - d * dsm));
     }
     let t = dsm / 365.0;
     let disc = t * t - (2.0 * t - 1.0) * (1.0 - 100.0 / price);
