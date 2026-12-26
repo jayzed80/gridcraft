@@ -720,7 +720,7 @@ fn strip_sheet(s: &str) -> &str {
 }
 
 pub fn parse_print_area(text: &str) -> Option<RangeRef> {
-    let first = text.split(',').next()?;
+    let first = gridcraft_core::split_areas(text).into_iter().next()?;
     let r = strip_sheet(first.trim()).replace('$', "");
     RangeRef::parse(&r)
 }
@@ -731,7 +731,7 @@ type TitleSpan = Option<(u32, u32)>;
 pub fn parse_print_titles(text: &str) -> (TitleSpan, TitleSpan) {
     let mut rows = None;
     let mut cols = None;
-    for part in text.split(',') {
+    for part in gridcraft_core::split_areas(text) {
         let p = strip_sheet(part.trim()).replace('$', "");
         let Some((a, b)) = p.split_once(':') else { continue };
         if let (Ok(r0), Ok(r1)) = (a.parse::<u32>(), b.parse::<u32>()) {
