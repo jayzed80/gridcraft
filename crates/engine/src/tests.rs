@@ -6265,6 +6265,58 @@ fn deleting_a_row_removes_its_sparklines() {
     assert_eq!(got, vec![("E2".to_string(), "A2:C2".to_string())]);
 }
 
+/// The sparklines on the active sheet as (cell, source) pairs.
+fn sparklines_at(s: &Session) -> Vec<(String, String)> {
+    s.doc().unwrap().wb.active().unwrap().sparklines.iter().map(|sp| (sp.cell.to_string(), sp.source.clone())).collect()
+}
+
+/// Sparklines with data A1:B1 at `first` and A2:B2 at `second`.
+fn two_sparklines(first: &str, second: &str) -> Session {
+    let mut s = s();
+    s.execute("range.setValues", json!({"range": "A1", "values": [[1, 2], [3, 4]]})).unwrap();
+    s.execute("insert.sparkline", json!({"range": "A1:B1", "location": first})).unwrap();
+    s.execute("insert.sparkline", json!({"range": "A2:B2", "location": second})).unwrap();
+    s
+}
+
+fn pair(cell: &str, source: &str) -> (String, String) {
+    (cell.to_string(), source.to_string())
+}
+
+/// Delete Cells removes the deleted cell's sparkline; the one below moves up into its place.
+#[test]
+fn delete_cells_up_removes_the_deleted_cells_sparkline() {
+    let mut s = two_sparklines("D1", "D2");
+    s.execute("home.deleteCells", json!({"range": "D1", "shift": "up"})).unwrap();
+    assert_eq!(sparklines_at(&s), vec![pair("D1", "A2:B2")]);
+}
+
+/// Delete Cells shifting left removes the deleted cell's sparkline; the one to its right moves in.
+#[test]
+fn delete_cells_left_removes_the_deleted_cells_sparkline() {
+    let mut s = two_sparklines("D1", "E1");
+    s.execute("home.deleteCells", json!({"range": "D1", "shift": "left"})).unwrap();
+    assert_eq!(sparklines_at(&s), vec![pair("D1", "A2:B2")]);
+}
+
+/// Insert Cells moves sparklines out of the way and drops none.
+#[test]
+fn insert_cells_moves_sparklines_without_dropping_any() {
+    let mut s = two_sparklines("D1", "D2");
+    s.execute("home.insertCells", json!({"range": "D1", "shift": "down"})).unwrap();
+    assert_eq!(sparklines_at(&s), vec![pair("D2", "A1:B1"), pair("D3", "A2:B2")]);
+}
+
+/// Undoing Delete Cells brings the removed sparkline back.
+#[test]
+fn undo_delete_cells_restores_the_removed_sparkline() {
+    let mut s = two_sparklines("D1", "D2");
+    let before = sparklines_at(&s);
+    s.execute("home.deleteCells", json!({"range": "D1", "shift": "up"})).unwrap();
+    s.execute("edit.undo", json!({})).unwrap();
+    assert_eq!(sparklines_at(&s), before);
+}
+
 /// A "move but don't size" object follows its row across a sort but keeps its size.
 #[test]
 fn move_only_objects_follow_but_do_not_resize() {
